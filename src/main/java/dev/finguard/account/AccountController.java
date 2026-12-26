@@ -1,5 +1,8 @@
 package dev.finguard.account;
 
+import dev.finguard.ledger.DepositRequest;
+import dev.finguard.ledger.LedgerService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -12,9 +15,11 @@ import java.util.UUID;
 public class AccountController {
 
     private final AccountService accounts;
+    private final LedgerService ledger;
 
-    public AccountController(AccountService accounts) {
+    public AccountController(AccountService accounts, LedgerService ledger) {
         this.accounts = accounts;
+        this.ledger = ledger;
     }
 
     @PostMapping
@@ -26,5 +31,12 @@ public class AccountController {
     @GetMapping
     public List<AccountResponse> myAccounts(Authentication auth) {
         return accounts.findByOwner(UUID.fromString(auth.getName()));
+    }
+
+    @PostMapping("/{id}/deposit")
+    public UUID deposit(@PathVariable UUID id,
+                        @Valid @RequestBody DepositRequest req,
+                        Authentication auth) {
+        return ledger.deposit(id, UUID.fromString(auth.getName()), req.amount());
     }
 }
