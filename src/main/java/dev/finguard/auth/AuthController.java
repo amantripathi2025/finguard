@@ -21,4 +21,9 @@ public class AuthController {
         User user = auth.register(req);
         return "user " + user.getEmail() + " created with id " + user.getId();
     }
+
+    @PostMapping("/login")
+    public String login(@Valid @RequestBody LoginRequest req) {
+        return auth.login(req);
+    }
 }
