@@ -15,13 +15,16 @@ public class LedgerService {
     private final AccountRepository accounts;
     private final JournalEntryRepository entries;
     private final PostingRepository postings;
+    private final IdempotencyStore idem;
 
     public LedgerService(AccountRepository accounts,
                          JournalEntryRepository entries,
-                         PostingRepository postings) {
+                         PostingRepository postings,
+                         IdempotencyStore idem) {
         this.accounts = accounts;
         this.entries = entries;
         this.postings = postings;
+        this.idem = idem;
     }
 
     @Transactional
@@ -45,7 +48,25 @@ public class LedgerService {
     }
 
     @Transactional
-    public UUID transfer(TransferRequest req, UUID ownerId) {
+    public UUID transfer(TransferRequest req, UUID ownerId, String idempotencyKey) {
+        String fingerprint = req.fromAccountId() + ":" + req.toAccountId() + ":"
+                + req.amount().stripTrailingZeros().toPlainString();
+
+        boolean claimed = idem.claim(ownerId, idempotencyKey, fingerprint);
+
+        if (!claimed) {
+            IdempotencyStore.Row row = idem.find(ownerId, idempotencyKey)
+                    .orElseThrow(() -> new IllegalStateException("idempotency state missing"));
+
+            if (!row.fingerprint().equals(fingerprint)) {
+                throw new IllegalArgumentException("idempotency key reused with a different request");
+            }
+            if (!"COMPLETED".equals(row.status())) {
+                throw new IllegalStateException("request in progress");
+            }
+            return row.journalEntryId();
+        }
+
         if (req.fromAccountId().equals(req.toAccountId())) {
             throw new IllegalArgumentException("same account");
         }
@@ -69,10 +90,13 @@ public class LedgerService {
             throw new IllegalArgumentException("insufficient funds");
         }
 
-        JournalEntry entry = entries.save(new JournalEntry("TRANSFER", null));
+        JournalEntry entry = entries.saveAndFlush(new JournalEntry("TRANSFER", null));
+
 
         postings.save(new Posting(entry.getId(), from.getId(), req.amount().negate()));
         postings.save(new Posting(entry.getId(), req.toAccountId(), req.amount()));
+
+        idem.complete(ownerId, idempotencyKey, entry.getId());
 
         return entry.getId();
     }

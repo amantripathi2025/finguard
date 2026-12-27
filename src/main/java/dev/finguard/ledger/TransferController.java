@@ -7,19 +7,24 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
-@RestController
-@RequestMapping("/api/v1/transfers")
-public class TransferController {
+        @RestController
+        @RequestMapping("/api/v1/transfers")
+        public class TransferController {
 
-    private final LedgerService ledger;
+            private final LedgerService ledger;
 
-    public TransferController(LedgerService ledger) {
-        this.ledger = ledger;
-    }
+            public TransferController(LedgerService ledger) {
+                this.ledger = ledger;
+            }
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public UUID transfer(@Valid @RequestBody TransferRequest req, Authentication auth) {
-        return ledger.transfer(req, UUID.fromString(auth.getName()));
-    }
-}
+            @PostMapping
+            @ResponseStatus(HttpStatus.CREATED)
+            public UUID transfer(@Valid @RequestBody TransferRequest req,
+                                 @RequestHeader("Idempotency-Key") String idempotencyKey,
+                                 Authentication auth) {
+                return ledger.transfer(req, UUID.fromString(auth.getName()), idempotencyKey);
+            }
+        }
+
+
+
