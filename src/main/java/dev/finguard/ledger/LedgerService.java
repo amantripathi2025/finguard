@@ -92,12 +92,26 @@ public class LedgerService {
 
         JournalEntry entry = entries.saveAndFlush(new JournalEntry("TRANSFER", null));
 
-
         postings.save(new Posting(entry.getId(), from.getId(), req.amount().negate()));
         postings.save(new Posting(entry.getId(), req.toAccountId(), req.amount()));
 
         idem.complete(ownerId, idempotencyKey, entry.getId());
 
         return entry.getId();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PostingResponse> history(UUID accountId, UUID ownerId) {
+        Account account = accounts.findById(accountId)
+                .orElseThrow(() -> new IllegalArgumentException("account not found"));
+
+        if (!ownerId.equals(account.getUserId())) {
+            throw new IllegalArgumentException("not your account");
+        }
+
+        return postings.findByAccountIdOrderByCreatedAtDesc(accountId)
+                .stream()
+                .map(PostingResponse::from)
+                .toList();
     }
 }

@@ -2,6 +2,7 @@ package dev.finguard.account;
 
 import dev.finguard.ledger.DepositRequest;
 import dev.finguard.ledger.LedgerService;
+import dev.finguard.ledger.PostingResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -38,5 +39,10 @@ public class AccountController {
                         @Valid @RequestBody DepositRequest req,
                         Authentication auth) {
         return ledger.deposit(id, UUID.fromString(auth.getName()), req.amount());
+    }
+
+    @GetMapping("/{id}/transactions")
+    public List<PostingResponse> transactions(@PathVariable UUID id, Authentication auth) {
+        return ledger.history(id, UUID.fromString(auth.getName()));
     }
 }
