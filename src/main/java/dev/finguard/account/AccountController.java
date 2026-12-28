@@ -2,6 +2,7 @@ package dev.finguard.account;
 
 import dev.finguard.ledger.DepositRequest;
 import dev.finguard.ledger.LedgerService;
+import dev.finguard.ledger.PageResponse;
 import dev.finguard.ledger.PostingResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -42,7 +43,10 @@ public class AccountController {
     }
 
     @GetMapping("/{id}/transactions")
-    public List<PostingResponse> transactions(@PathVariable UUID id, Authentication auth) {
-        return ledger.history(id, UUID.fromString(auth.getName()));
+    public PageResponse transactions(@PathVariable UUID id,
+                                     @RequestParam(required = false) UUID cursor,
+                                     @RequestParam(defaultValue = "20") int limit,
+                                     Authentication auth) {
+        return ledger.history(id, UUID.fromString(auth.getName()), cursor, limit);
     }
 }

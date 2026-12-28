@@ -12,5 +12,6 @@ public record PostingResponse(
 ) {
     public static PostingResponse from(Posting p) {
         return new PostingResponse(p.getId(), p.getJournalEntryId(), p.getAmount(), p.getCreatedAt());
+
     }
 }
