@@ -52,4 +52,14 @@ public interface PostingRepository extends JpaRepository<Posting, UUID> {
                           @Param("from") OffsetDateTime from,
                           @Param("to") OffsetDateTime to);
 
+    /** Un journal entries jinke postings ka jod zero nahi hai — 0 rows aana chahiye */
+    @Query(value = """
+        SELECT je.id FROM journal_entries je
+        JOIN postings p ON p.journal_entry_id = je.id
+        GROUP BY je.id
+        HAVING SUM(p.amount) <> 0
+        """, nativeQuery = true)
+    List<UUID> findUnbalancedEntries();
+
+
 }
