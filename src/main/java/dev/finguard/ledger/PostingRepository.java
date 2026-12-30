@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,4 +33,23 @@ public interface PostingRepository extends JpaRepository<Posting, UUID> {
     List<Posting> pageAfter(@Param("accountId") UUID accountId,
                             @Param("cursorId") UUID cursorId,
                             @Param("limit") int limit);
+
+    /** Balance just before `at` — sab postings jinka created_at < at */
+    @Query(value = """
+        SELECT coalesce(sum(amount), 0) FROM postings
+        WHERE account_id = :accountId AND created_at < :at
+        """, nativeQuery = true)
+    BigDecimal balanceBefore(@Param("accountId") UUID accountId, @Param("at") OffsetDateTime at);
+
+    /** Statement period ke andar ke postings — [from, to) */
+    @Query(value = """
+        SELECT * FROM postings
+        WHERE account_id = :accountId
+          AND created_at >= :from AND created_at < :to
+        ORDER BY created_at, id
+        """, nativeQuery = true)
+    List<Posting> inRange(@Param("accountId") UUID accountId,
+                          @Param("from") OffsetDateTime from,
+                          @Param("to") OffsetDateTime to);
+
 }

@@ -1,14 +1,13 @@
 package dev.finguard.account;
 
-import dev.finguard.ledger.DepositRequest;
-import dev.finguard.ledger.LedgerService;
-import dev.finguard.ledger.PageResponse;
-import dev.finguard.ledger.PostingResponse;
+import dev.finguard.ledger.*;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -49,4 +48,13 @@ public class AccountController {
                                      Authentication auth) {
         return ledger.history(id, UUID.fromString(auth.getName()), cursor, limit);
     }
+    @GetMapping("/{id}/statement")
+    public StatementResponse statement(
+            @PathVariable UUID id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
+            Authentication auth) {
+        return ledger.statement(id, UUID.fromString(auth.getName()), from, to);
+    }
+
 }

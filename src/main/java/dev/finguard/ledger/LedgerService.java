@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -160,4 +161,34 @@ public class LedgerService {
 
         return new PageResponse(page.stream().map(PostingResponse::from).toList(), next);
     }
+    /**
+     * Ek account ka statement ek period ke liye.
+     * opening = period se pehle ka balance, closing = opening + period ke postings.
+     */
+    @Transactional(readOnly = true)
+    public StatementResponse statement(UUID accountId, UUID ownerId,
+                                       OffsetDateTime from, OffsetDateTime to) {
+        // account dhoondho + ownership check
+        Account account = accounts.findById(accountId)
+                .orElseThrow(() -> new IllegalArgumentException("account not found"));
+
+        if (!ownerId.equals(account.getUserId())) {
+            throw new IllegalArgumentException("not your account");
+        }
+
+        // period se pehle ka balance
+        BigDecimal opening = postings.balanceBefore(accountId, from);
+
+        // period ke andar ke postings
+        List<Posting> rows = postings.inRange(accountId, from, to);
+
+        // closing = opening + in postings ka jod
+        BigDecimal closing = opening.add(
+                rows.stream().map(Posting::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
+
+        return new StatementResponse(
+                accountId, from, to, opening, closing,
+                rows.stream().map(PostingResponse::from).toList());
+    }
+
 }
