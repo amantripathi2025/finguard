@@ -2,25 +2,38 @@ import { useState } from "react";
 
 const API = "http://localhost:8080";
 
+// backend se aane wale shapes
 type Account = { id: string; type: string; currency: string; status: string; balance: string };
 type Tx = { id: string; journalEntryId: string; amount: string; createdAt: string };
 
+// ₹ me format karo — 850 -> ₹850.00
+const inr = (v: string | number) =>
+  "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+
 export default function App() {
+  // login form
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [token, setToken] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState("");
+  const [mode, setMode] = useState<"login" | "register">("login");
 
+  // transfer form
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
 
+  // history
   const [history, setHistory] = useState<Tx[]>([]);
   const [historyAccount, setHistoryAccount] = useState("");
   const [nextCursor, setNextCursor] = useState<string | null>(null);
 
+  // sab wallets ka total
+  const total = accounts.reduce((s, a) => s + Number(a.balance), 0);
+
+  // wallets laao — token header me
   async function loadAccounts(t: string) {
     const acc = await fetch(`${API}/api/v1/accounts`, {
       headers: { Authorization: `Bearer ${t}` },
@@ -28,9 +41,10 @@ export default function App() {
     setAccounts(await acc.json());
   }
 
+  // ek account ki history ka pehla page
   async function loadHistory(accountId: string) {
     setHistoryAccount(accountId);
-    const res = await fetch(`${API}/api/v1/accounts/${accountId}/transactions?limit=5`, {
+    const res = await fetch(`${API}/api/v1/accounts/${accountId}/transactions?limit=3`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const page = await res.json();
@@ -38,10 +52,11 @@ export default function App() {
     setNextCursor(page.nextCursor);
   }
 
+  // agli page — cursor ke aage
   async function loadMore() {
     if (!nextCursor) return;
     const res = await fetch(
-      `${API}/api/v1/accounts/${historyAccount}/transactions?limit=5&cursor=${nextCursor}`,
+      `${API}/api/v1/accounts/${historyAccount}/transactions?limit=3&cursor=${nextCursor}`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
     const page = await res.json();
@@ -49,10 +64,33 @@ export default function App() {
     setNextCursor(page.nextCursor);
   }
 
-  async function login(e: React.FormEvent) {
+  // login ya register — mode ke hisaab se
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
 
+    // register mode -> pehle account banao
+    if (mode === "register") {
+      const reg = await fetch(`${API}/api/v1/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!reg.ok) {
+        // server ka asli message dikhao — status ke saath
+        const text = await reg.text();
+        let detail = text;
+        try {
+          detail = JSON.parse(text).detail ?? text;
+        } catch {
+          // plain text body
+        }
+        setError(`Register failed (${reg.status}): ${detail}`);
+        return;
+      }
+    }
+
+    // phir login (dono mode me)
     const res = await fetch(`${API}/api/v1/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -60,7 +98,8 @@ export default function App() {
     });
 
     if (!res.ok) {
-      setError("Login failed");
+      const body = await res.json().catch(() => null);
+      setError(body?.detail ?? "Login failed");
       return;
     }
 
@@ -69,10 +108,12 @@ export default function App() {
     await loadAccounts(t);
   }
 
+  // transfer bhejo
   async function send(e: React.FormEvent) {
     e.preventDefault();
     setMessage("");
 
+    // har submit pe naya idempotency key
     const key = crypto.randomUUID();
 
     const res = await fetch(`${API}/api/v1/transfers`, {
@@ -86,72 +127,164 @@ export default function App() {
     });
 
     if (!res.ok) {
-      setMessage("Transfer failed");
+      const body = await res.json().catch(() => null);
+      setMessage(body?.detail ?? "Transfer failed");
       return;
     }
 
     setMessage("Transfer ok: " + (await res.text()));
-    await loadAccounts(token!);
+    await loadAccounts(token!); // balances refresh
   }
 
+  // account permanently delete karo
+  async function deleteAccount() {
+    if (!confirm("Delete account permanently? Wallets aur history sab delete ho jayegi.")) return;
+
+    const res = await fetch(`${API}/api/v1/me`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    if (!res.ok) {
+      setError("Delete failed");
+      return;
+    }
+
+    // sab clear — login screen pe wapas
+    setToken(null);
+    setAccounts([]);
+    setHistory([]);
+  }
+
+  // ---- logged in screen ----
   if (token) {
     return (
-      <div style={{ padding: 24 }}>
-        <h1>FinGuard</h1>
-        <p>Logged in</p>
-
-        <h2>Your wallets</h2>
-        {accounts.map((a) => (
-          <div key={a.id} style={{ border: "1px solid #444", padding: 8, marginBottom: 8 }}>
-            {a.type} · {a.currency} · ₹{a.balance} · {a.id}
-            {" "}
-            <button onClick={() => loadHistory(a.id)}>History</button>
+      <div className="shell">
+        <header className="topbar">
+          <div className="logo">
+            <span className="logo-mark">F</span>
+            <span className="logo-text">FinGuard</span>
           </div>
-        ))}
+          <div className="who">
+            <span className="who-email">{email}</span>
+            <button
+              className="ghost"
+              onClick={() => {
+                setToken(null);
+                setAccounts([]);
+                setHistory([]);
+              }}
+            >
+              Logout
+            </button>
+            <button className="ghost" onClick={deleteAccount}>
+              Delete account
+            </button>
+          </div>
+        </header>
+
+        <section className="hero">
+          <p className="hero-label">Total balance</p>
+          <h1 className="hero-amount">{inr(total)}</h1>
+        </section>
+
+        <h2>Wallets</h2>
+        <div className="grid">
+          {accounts.map((a) => (
+            <div className="card wallet" key={a.id}>
+              <div>
+                <div className="balance">{inr(a.balance)}</div>
+                <div className="wallet-id">
+                  {a.type} · {a.currency}
+                </div>
+                <div className="wallet-id mono">{a.id}</div>
+              </div>
+              <button className="ghost" onClick={() => loadHistory(a.id)}>
+                History
+              </button>
+            </div>
+          ))}
+        </div>
 
         <h2>Send money</h2>
-        <form onSubmit={send}>
-          <div>
+        <form className="card form" onSubmit={send}>
+          <div className="row">
             <select value={fromId} onChange={(e) => setFromId(e.target.value)}>
               <option value="">from</option>
               {accounts.map((a) => (
-                <option key={a.id} value={a.id}>{a.id.slice(0, 8)} (₹{a.balance})</option>
+                <option key={a.id} value={a.id}>
+                  {a.id.slice(0, 8)} ({inr(a.balance)})
+                </option>
               ))}
             </select>
-          </div>
-          <div>
             <select value={toId} onChange={(e) => setToId(e.target.value)}>
               <option value="">to</option>
               {accounts.map((a) => (
-                <option key={a.id} value={a.id}>{a.id.slice(0, 8)} (₹{a.balance})</option>
+                <option key={a.id} value={a.id}>
+                  {a.id.slice(0, 8)} ({inr(a.balance)})
+                </option>
               ))}
             </select>
           </div>
-          <div><input placeholder="amount" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
-          <button type="submit">Send</button>
+          <div className="row">
+            <input placeholder="amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <button type="submit">Send</button>
+          </div>
+          {message && <p className="ok">{message}</p>}
         </form>
-        {message && <p>{message}</p>}
 
         <h2>History</h2>
-        {history.map((t) => (
-          <div key={t.id} style={{ border: "1px solid #333", padding: 6, marginBottom: 4 }}>
-            {t.amount} · {new Date(t.createdAt).toLocaleString()}
-          </div>
-        ))}
-        {nextCursor && <button onClick={loadMore}>Load more</button>}
+        <div className="card list">
+          {history.map((t) => (
+            <div className="tx" key={t.id}>
+              <span className={t.amount.startsWith("-") ? "minus" : "plus"}>{inr(t.amount)}</span>
+              <span className="tx-date">{new Date(t.createdAt).toLocaleString()}</span>
+            </div>
+          ))}
+          {nextCursor && (
+            <button className="ghost" onClick={loadMore} style={{ marginTop: 12 }}>
+              Load more
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
+  // ---- login / register screen ----
   return (
-    <div style={{ padding: 24 }}>
-      <h1>FinGuard</h1>
-      <form onSubmit={login}>
-        <div><input placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <div><input placeholder="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-        <button type="submit">Login</button>
-      </form>
-      {error && <p style={{ color: "red" }}>{error}</p>}
+    <div className="shell center">
+      <div className="login">
+        <div className="logo">
+          <span className="logo-mark">F</span>
+          <span className="logo-text">FinGuard</span>
+        </div>
+        <p className="sub">Double-entry ledger and wallet API</p>
+
+        <form className="card form" onSubmit={submit}>
+          <input placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input
+            placeholder="password (min 8 characters)"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {mode === "register" && <p className="sub">Password: minimum 8 characters</p>}
+          <button type="submit">{mode === "login" ? "Login" : "Create account"}</button>
+          {error && <p className="err">{error}</p>}
+        </form>
+
+        <p className="sub">
+          {mode === "login" ? "No account? " : "Already have an account? "}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => setMode(mode === "login" ? "register" : "login")}
+          >
+            {mode === "login" ? "Register" : "Login"}
+          </button>
+        </p>
+      </div>
     </div>
   );
 }
