@@ -3,7 +3,7 @@ import { check } from "k6";
 
 // 10 virtual users, 30 second
 export const options = {
-  vus: 10,
+  vus: 50,
   duration: "30s",
 };
 
